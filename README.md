@@ -32,7 +32,7 @@ make up
 
 # Wait 30 seconds for services to initialize
 # Then open http://localhost:3000
-
+```
 
 Default credentials (first-time setup):
 
@@ -69,6 +69,27 @@ make up	Start all services
 make down	Stop all services
 make logs	View container logs
 make test	Run all tests
+
+## API health check
+
+With the API running on its default port, use `curl -i http://localhost:8080/health`.
+Each request pings PostgreSQL through the existing connection pool with a
+two-second timeout. Redis is not checked because the API does not use it.
+
+**200 OK** — the API can reach PostgreSQL:
+
+```json
+{"status":"ok","database":"ok"}
+```
+
+**503 Service Unavailable** — the database is unavailable or the ping timed
+out. The response omits connection details and the underlying driver error:
+
+```json
+{"status":"unavailable","database":"unavailable","message":"Database unavailable"}
+```
+
+Once PostgreSQL recovers, the next successful check returns 200 again.
 
 ## 🤝 Contributors Wanted
 🎁 Contributor Incentive
