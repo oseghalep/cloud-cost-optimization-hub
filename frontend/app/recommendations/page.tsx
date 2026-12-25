@@ -9,9 +9,20 @@ import { RecCardSkeleton } from '@/components/ui/Skeleton'
 import { Spinner } from '@/components/ui/Spinner'
 import { ThemeToggle } from '@/components/theme/ThemeToggle'
 
+type RecommendationPage = {
+  data: Recommendation[]
+  total: number
+  total_savings: number
+  limit: number
+  offset: number
+}
+
+const pageSize = 20
+
 export default function RecommendationsPage() {
   const router = useRouter()
-  const [recommendations, setRecommendations] = useState<Recommendation[]>([])
+  const [page, setPage] = useState<RecommendationPage | null>(null)
+  const [failedOffset, setFailedOffset] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [generating, setGenerating] = useState(false)
   const [filter, setFilter] = useState('all')
@@ -24,14 +35,20 @@ export default function RecommendationsPage() {
       router.push('/login')
       return
     }
-    fetchRecommendations()
+    fetchRecommendations(0, 1000)
   }, [router])
 
-  const fetchRecommendations = async () => {
+  const fetchRecommendations = async (offset = 0, minMs = 0) => {
+    setLoading(true)
+    setFailedOffset(null)
     try {
-      const response = await withMinDuration(api.get('/recommendations'), 1000)
-      setRecommendations(response.data)
+      const response = await withMinDuration(
+        api.get<RecommendationPage>('/recommendations', { params: { limit: pageSize, offset } }),
+        minMs
+      )
+      setPage(response.data)
     } catch (error) {
+      setFailedOffset(offset)
       console.error('Failed to fetch recommendations:', error)
     } finally {
       setLoading(false)
@@ -43,7 +60,8 @@ export default function RecommendationsPage() {
     try {
       await api.post('/recommendations/generate')
       // Wait a bit for generation to complete
-      setTimeout(() => fetchRecommendations(), 2000)
+      await new Promise(resolve => setTimeout(resolve, 2000))
+      await fetchRecommendations()
     } catch (error) {
       console.error('Failed to generate recommendations:', error)
     } finally {
@@ -51,36 +69,28 @@ export default function RecommendationsPage() {
     }
   }
 
-  const handleDismiss = async (id: string) => {
-    setActioning({ id, action: 'dismiss' })
+  const handleAction = async (id: string, action: 'apply' | 'dismiss') => {
+    if (!page) return
+    setActioning({ id, action })
     try {
-      await api.patch(`/recommendations/${id}/dismiss`)
-      setRecommendations(recommendations.filter(r => r.id !== id))
+      if (action === 'apply') await api.post(`/recommendations/${id}/apply`)
+      else await api.patch(`/recommendations/${id}/dismiss`)
+      // Refresh the totals and fill the gap, moving back if the last page is now empty.
+      const offset = page.data.length === 1 ? Math.max(0, page.offset - page.limit) : page.offset
+      await fetchRecommendations(offset)
     } catch (error) {
-      console.error('Failed to dismiss recommendation:', error)
+      console.error(`Failed to ${action} recommendation:`, error)
     } finally {
       setActioning(null)
     }
   }
 
-  const handleApply = async (id: string) => {
-    setActioning({ id, action: 'apply' })
-    try {
-      await api.post(`/recommendations/${id}/apply`)
-      setRecommendations(recommendations.filter(r => r.id !== id))
-    } catch (error) {
-      console.error('Failed to apply recommendation:', error)
-    } finally {
-      setActioning(null)
-    }
-  }
-
-  const filteredRecommendations = recommendations.filter(rec => {
+  const filteredRecommendations = (page?.data ?? []).filter(rec => {
     if (filter === 'all') return true
     return rec.status === filter
   })
 
-  const totalSavings = filteredRecommendations.reduce((sum, rec) => sum + rec.potential_savings, 0)
+  const busy = loading || generating || actioning !== null
 
   const getTypeColor = (type: string) => {
     switch(type) {
@@ -138,7 +148,7 @@ export default function RecommendationsPage() {
           <button
             type="button"
             onClick={handleGenerate}
-            disabled={generating}
+            disabled={busy}
             className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {generating && <Spinner />}
@@ -149,9 +159,9 @@ export default function RecommendationsPage() {
         {/* Summary Card */}
         <div className="bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-900/30 dark:to-purple-900/30 rounded-lg p-6 border border-blue-200 dark:border-blue-800/50 mb-6">
           <p className="text-slate-600 dark:text-slate-400 text-sm mb-1">Total Potential Monthly Savings</p>
-          <p className="text-4xl font-bold text-green-700 dark:text-green-400">{formatCurrency(totalSavings)}</p>
+          <p className="text-4xl font-bold text-green-700 dark:text-green-400">{formatCurrency(page?.total_savings ?? 0)}</p>
           <p className="text-slate-600 dark:text-slate-400 text-sm mt-2">
-            Based on {filteredRecommendations.length} active recommendations
+            Based on {page?.total ?? 0} active recommendations
           </p>
         </div>
 
@@ -162,7 +172,7 @@ export default function RecommendationsPage() {
             onClick={() => setFilter('all')}
             className={`px-4 py-2 ${filter === 'all' ? 'text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-400' : 'text-slate-600 dark:text-slate-400'}`}
           >
-            All ({recommendations.length})
+            All ({page?.total ?? 0})
           </button>
           <button
             type="button"
@@ -187,6 +197,30 @@ export default function RecommendationsPage() {
           </button>
         </div>
 
+        {page && (page.total > page.limit || page.offset > 0) && (filter === 'all' || filter === 'pending') && (
+          <nav aria-label="Recommendation pages" className="flex items-center justify-end gap-3 mb-4 text-sm text-slate-700 dark:text-slate-300">
+            <button
+              type="button"
+              disabled={busy || page.offset === 0}
+              onClick={() => fetchRecommendations(Math.max(0, page.offset - page.limit))}
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+            >
+              Previous
+            </button>
+            <span aria-live="polite">
+              {page.data.length > 0 ? `${page.offset + 1}–${page.offset + page.data.length}` : 0} of {page.total}
+            </span>
+            <button
+              type="button"
+              disabled={busy || page.offset + page.limit >= page.total}
+              onClick={() => fetchRecommendations(page.offset + page.limit)}
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+            >
+              Next
+            </button>
+          </nav>
+        )}
+
         {/* Recommendations List */}
         {loading ? (
           <div className="space-y-4">
@@ -194,6 +228,11 @@ export default function RecommendationsPage() {
               <RecCardSkeleton key={i} />
             ))}
           </div>
+        ) : failedOffset !== null ? (
+          <p role="alert" className="text-center py-12 text-slate-700 dark:text-slate-300">
+            Unable to load recommendations.{' '}
+            <button type="button" onClick={() => fetchRecommendations(failedOffset)} className="underline">Retry</button>
+          </p>
         ) : filteredRecommendations.length === 0 ? (
           <div className="text-center py-12 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm transition-shadow hover:shadow-md hover:border-slate-300 dark:shadow-none dark:hover:border-slate-700">
             <p className="text-slate-600 dark:text-slate-400">No recommendations found</p>
@@ -247,12 +286,11 @@ export default function RecommendationsPage() {
                       {(() => {
                         const isApplying = actioning?.id === rec.id && actioning.action === 'apply'
                         const isDismissing = actioning?.id === rec.id && actioning.action === 'dismiss'
-                        const busy = actioning?.id === rec.id
                         return (
                           <>
                             <button
                               type="button"
-                              onClick={() => handleApply(rec.id)}
+                              onClick={() => handleAction(rec.id, 'apply')}
                               disabled={busy}
                               className="inline-flex items-center justify-center gap-1.5 px-3 py-1 bg-green-600 hover:bg-green-700 text-white text-sm rounded transition disabled:opacity-50 disabled:cursor-not-allowed"
                             >
@@ -261,7 +299,7 @@ export default function RecommendationsPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleDismiss(rec.id)}
+                              onClick={() => handleAction(rec.id, 'dismiss')}
                               disabled={busy}
                               className="inline-flex items-center justify-center gap-1.5 px-3 py-1 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-900 dark:text-white text-sm rounded transition disabled:opacity-50 disabled:cursor-not-allowed"
                             >
