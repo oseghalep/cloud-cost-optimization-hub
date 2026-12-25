@@ -7,6 +7,7 @@ import (
 	"github.com/oseghalep/cloud-cost-optimization-hub/backend/internal/models"
 	"github.com/oseghalep/cloud-cost-optimization-hub/backend/internal/repository/postgres"
 	"github.com/oseghalep/cloud-cost-optimization-hub/backend/internal/services/recommendations"
+	"github.com/rs/zerolog"
 )
 
 type RecommendationHandler struct {
@@ -103,10 +104,10 @@ func (h *RecommendationHandler) Generate(c *gin.Context) {
 	}
 
 	// Generate recommendations in background
+	logger := zerolog.Ctx(c.Request.Context())
 	go func() {
-		if err := h.recommendationEngine.GenerateAllRecommendations(userID); err != nil {
-			// Log error (would use proper logger in production)
-			println("Failed to generate recommendations:", err.Error())
+		if err := h.recommendationEngine.WithLogger(logger).GenerateAllRecommendations(userID); err != nil {
+			logger.Error().Err(err).Msg("Failed to generate recommendations")
 		}
 	}()
 

@@ -36,6 +36,12 @@ func NewAzureService(
 	}
 }
 
+// WithLogger returns a request-scoped copy without changing the shared logger.
+func (s AzureService) WithLogger(logger *zerolog.Logger) *AzureService {
+	s.logger = logger
+	return &s
+}
+
 func (s *AzureService) FetchAndStoreCosts(account *models.CloudAccount) error {
 	s.logger.Info().Str("account_id", account.ID.String()).Msg("Fetching Azure costs")
 

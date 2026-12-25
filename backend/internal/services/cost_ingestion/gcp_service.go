@@ -36,6 +36,12 @@ func NewGCPService(
 	}
 }
 
+// WithLogger returns a request-scoped copy without changing the shared logger.
+func (s GCPService) WithLogger(logger *zerolog.Logger) *GCPService {
+	s.logger = logger
+	return &s
+}
+
 func (s *GCPService) FetchAndStoreCosts(account *models.CloudAccount) error {
 	s.logger.Info().Str("account_id", account.ID.String()).Msg("Fetching GCP costs")
 
