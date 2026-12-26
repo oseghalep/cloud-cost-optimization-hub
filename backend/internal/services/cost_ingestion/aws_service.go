@@ -41,6 +41,12 @@ func NewAWSService(
 	}
 }
 
+// WithLogger returns a request-scoped copy without changing the shared logger.
+func (s AWSService) WithLogger(logger *zerolog.Logger) *AWSService {
+	s.logger = logger
+	return &s
+}
+
 // FetchAndStoreCosts fetches costs from AWS and stores them in the database
 func (s *AWSService) FetchAndStoreCosts(account *models.CloudAccount) error {
 	s.logger.Info().Str("account_id", account.ID.String()).Msg("Fetching AWS costs")

@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/rs/zerolog"
 
 	"github.com/oseghalep/cloud-cost-optimization-hub/backend/internal/models"
 	"github.com/oseghalep/cloud-cost-optimization-hub/backend/internal/repository/postgres"
@@ -84,9 +85,10 @@ func (h *MultiCloudHandler) AddGCPAccount(c *gin.Context) {
 	}
 
 	// Trigger initial cost fetch
+	logger := zerolog.Ctx(c.Request.Context())
 	go func() {
-		if err := h.gcpService.FetchAndStoreCosts(account); err != nil {
-			println("Failed to fetch GCP costs:", err.Error())
+		if err := h.gcpService.WithLogger(logger).FetchAndStoreCosts(account); err != nil {
+			logger.Error().Err(err).Msg("Failed to fetch GCP costs")
 		}
 	}()
 
@@ -137,9 +139,10 @@ func (h *MultiCloudHandler) AddAzureAccount(c *gin.Context) {
 	}
 
 	// Trigger initial cost fetch
+	logger := zerolog.Ctx(c.Request.Context())
 	go func() {
-		if err := h.azureService.FetchAndStoreCosts(account); err != nil {
-			println("Failed to fetch Azure costs:", err.Error())
+		if err := h.azureService.WithLogger(logger).FetchAndStoreCosts(account); err != nil {
+			logger.Error().Err(err).Msg("Failed to fetch Azure costs")
 		}
 	}()
 

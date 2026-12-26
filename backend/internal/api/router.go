@@ -58,8 +58,8 @@ func NewRouter(
 	authMiddleware := middleware.NewAuthMiddleware(jwtSecret)
 
 	engine := gin.New()
-	engine.Use(middleware.CORS())
 	engine.Use(middleware.Logger(logger))
+	engine.Use(middleware.CORS())
 	engine.Use(gin.Recovery())
 
 	router := &Router{

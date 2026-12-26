@@ -59,6 +59,12 @@ func NewRecommendationEngine(
 	}
 }
 
+// WithLogger returns a request-scoped copy without changing the shared logger.
+func (e RecommendationEngine) WithLogger(logger *zerolog.Logger) *RecommendationEngine {
+	e.logger = logger
+	return &e
+}
+
 const hoursPerMonth = 24 * 30
 
 func calculateSavings(currentHourlyCost, suggestedHourlyCost float64) float64 {

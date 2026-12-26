@@ -8,6 +8,7 @@ import (
 	"github.com/oseghalep/cloud-cost-optimization-hub/backend/internal/models"
 	"github.com/oseghalep/cloud-cost-optimization-hub/backend/internal/repository/postgres"
 	"github.com/oseghalep/cloud-cost-optimization-hub/backend/internal/services/cost_ingestion"
+	"github.com/rs/zerolog"
 )
 
 type AWSCredentialsHandler struct {
@@ -74,9 +75,10 @@ func (h *AWSCredentialsHandler) AddAWSAccount(c *gin.Context) {
 	}
 
 	// Trigger initial cost fetch in background
+	logger := zerolog.Ctx(c.Request.Context())
 	go func() {
-		if err := h.awsService.FetchAndStoreCosts(account); err != nil {
-			println("Failed to fetch initial costs:", err.Error())
+		if err := h.awsService.WithLogger(logger).FetchAndStoreCosts(account); err != nil {
+			logger.Error().Err(err).Msg("Failed to fetch initial costs")
 		}
 	}()
 
@@ -117,7 +119,7 @@ func (h *AWSCredentialsHandler) TestConnection(c *gin.Context) {
 	}
 
 	// Test the connection
-	err := h.awsService.FetchAndStoreCosts(testAccount)
+	err := h.awsService.WithLogger(zerolog.Ctx(c.Request.Context())).FetchAndStoreCosts(testAccount)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Connection failed: " + err.Error()})
 		return
